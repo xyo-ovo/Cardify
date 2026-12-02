@@ -17,6 +17,7 @@ function renderInline(line, keepInline = true) {
   let s = escapeHtml(line);
   if (keepInline) {
     s = s.replace(/~~([^~]+)~~/g, '<s>$1</s>');
+    s = s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
     s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
   }
   return s;
@@ -32,19 +33,19 @@ export function formatParagraphs(raw, { keepInline = true } = {}) {
     .join('');
 }
 
-/** 空行分 <p>，并自动识别中文引号中的“对白”与旁白 */
+/** 空行分 <p>，并自动识别中英文引号中的“对白”与旁白 */
 export function formatDialogueParagraphs(raw, { keepInline = true } = {}) {
   const text = String(raw || '').replace(/\r\n?/g, '\n').trim();
   if (!text) return '<p class="cf-p-narr">在这里输入或从聊天中选中你的摘录段落…</p>';
 
   const highlightDlg = (htmlLine) =>
-    htmlLine.replace(/(“[^”]+”|「[^」]+」|『[^』]+』)/g, '<span class="cf-dlg">$1</span>');
+    htmlLine.replace(/(“[^”]+”|「[^」]+」|『[^』]+』|&quot;[^&]+&quot;)/g, '<span class="cf-dlg">$1</span>');
 
   return text
     .split(/\n{2,}/)
     .map(block => {
       const trimmed = block.trim();
-      const pureDlg = /^(“[^”]+”|「[^」]+」|『[^』]+』)$/.test(trimmed);
+      const pureDlg = /^(“[^”]+”|「[^」]+」|『[^』]+』|"[^"]+")$/.test(trimmed);
       const html = block
         .split('\n')
         .map(l => highlightDlg(renderInline(l, keepInline)))
@@ -333,11 +334,11 @@ export const BUILTIN_TEMPLATES = [
     ],
     defaultCss: `.cf-tpl-icit { background: #efefef; color: #141414; padding: 0 0 8px; }
 .cf-tpl-icit.cf-dark { background: #111113; color: #ececef; }
-.cf-ic-topbar { position: relative; display: flex; align-items: center; justify-content: center; height: 50px; padding: 0 44px; background: #f6f6f6; border-bottom: 1px solid #e8e8e8; margin-bottom: 8px; }
+.cf-ic-topbar { display: grid; grid-template-columns: 44px 1fr 44px; align-items: center; height: 50px; padding: 0 4px; background: #f6f6f6; border-bottom: 1px solid #e8e8e8; margin-bottom: 8px; }
 .cf-tpl-icit.cf-dark .cf-ic-topbar { background: #1a1a1d; border-bottom-color: #27272b; }
-.cf-ic-back { position: absolute; left: 14px; display: inline-flex; align-items: center; color: #7a7a7a; }
+.cf-ic-back { display: flex; align-items: center; justify-content: center; width: 44px; height: 50px; color: #7a7a7a; }
 .cf-tpl-icit.cf-dark .cf-ic-back { color: #9e9ea6; }
-.cf-ic-top-title { font-size: 16.5px; font-weight: 600; color: #111111; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-ic-top-title { font-size: 16.5px; font-weight: 600; color: #111111; text-align: center; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cf-tpl-icit.cf-dark .cf-ic-top-title { color: #f2f2f5; }
 .cf-ic-sheet { margin: 0 8px; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.035); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02); }
 .cf-tpl-icit.cf-dark .cf-ic-sheet { background: #1c1c1f; border-color: rgba(255, 255, 255, 0.06); box-shadow: none; }
@@ -359,10 +360,10 @@ export const BUILTIN_TEMPLATES = [
 .cf-tpl-icit.cf-dark .cf-ic-time { color: #6e6e77; }
 .cf-ic-foot { display: grid; grid-template-columns: 1.05fr 1.15fr 1.3fr 0.65fr; align-items: center; height: 48px; border-top: 1px solid #f0f0f0; }
 .cf-tpl-icit.cf-dark .cf-ic-foot { border-top-color: rgba(255, 255, 255, 0.07); }
-.cf-ic-foot-item { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; font-size: 14px; color: #a6a6a6; white-space: nowrap; }
+.cf-ic-foot-item { display: flex; align-items: center; justify-content: center; gap: 6px; height: 48px; font-size: 14px; color: #a6a6a6; white-space: nowrap; }
 .cf-tpl-icit.cf-dark .cf-ic-foot-item { color: #787880; }
-.cf-ic-foot-item + .cf-ic-foot-item::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: #ebebeb; }
-.cf-tpl-icit.cf-dark .cf-ic-foot-item + .cf-ic-foot-item::before { background: rgba(255, 255, 255, 0.08); }`,
+.cf-ic-foot-item + .cf-ic-foot-item { background: linear-gradient(#ebebeb, #ebebeb) left center / 1px 18px no-repeat; }
+.cf-tpl-icit.cf-dark .cf-ic-foot-item + .cf-ic-foot-item { background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)) left center / 1px 18px no-repeat; }`,
     render(d, f) {
       const dark = d.theme === 'dark' ? 'cf-dark' : '';
       const av = d.avatar || DEFAULT_AVATAR_SVG;
@@ -386,6 +387,7 @@ export const BUILTIN_TEMPLATES = [
             <div class="cf-ic-topbar">
               <span class="cf-ic-back">${icBackSvg}</span>
               <span class="cf-ic-top-title">${escapeHtml(topTitle)}</span>
+              <span></span>
             </div>` : '<div style="height:8px;"></div>'}
           <div class="cf-ic-sheet">
             <div class="cf-ic-main">
@@ -428,7 +430,7 @@ export const BUILTIN_TEMPLATES = [
 .cf-dy-head { position: relative; display: flex; align-items: center; justify-content: center; height: 50px; padding: 0 44px; background: #f7f7f9; border-bottom: 1px solid rgba(0, 0, 0, 0.06); font-size: 16px; font-weight: 600; letter-spacing: 0.06em; color: #8e8e93; }
 .cf-dy-head-title { white-space: nowrap; display: inline-block; padding: 0 4px; }
 .cf-tpl-diary.cf-dark .cf-dy-head { background: #363638; border-bottom-color: rgba(255, 255, 255, 0.07); color: #aeaeb2; }
-.cf-dy-back { position: absolute; left: 16px; color: #8e8e93; }
+.cf-dy-back { position: absolute; left: 16px; top: 0; bottom: 0; display: flex; align-items: center; color: #8e8e93; }
 .cf-dy-main { padding: 20px 22px 16px; }
 .cf-dy-user { display: flex; align-items: center; gap: 12px; margin-bottom: 14px; }
 .cf-dy-avatar { width: 44px; height: 44px; border-radius: 50%; object-fit: cover; background: #e5e5ea; flex-shrink: 0; }
@@ -441,9 +443,9 @@ export const BUILTIN_TEMPLATES = [
 .cf-dy-time { margin-top: 16px; display: flex; align-items: center; gap: 6px; font-size: 12px; color: #9e9ea6; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .cf-dy-foot { display: grid; grid-template-columns: 1fr 1fr 1fr; border-top: 1px solid rgba(0, 0, 0, 0.06); height: 46px; }
 .cf-tpl-diary.cf-dark .cf-dy-foot { border-top-color: rgba(255, 255, 255, 0.08); }
-.cf-dy-foot-btn { display: flex; align-items: center; justify-content: center; gap: 6px; font-size: 13px; color: #8e8e93; position: relative; white-space: nowrap; }
-.cf-dy-foot-btn + .cf-dy-foot-btn::before { content: ""; position: absolute; left: 0; top: 12px; bottom: 12px; width: 1px; background: rgba(0, 0, 0, 0.08); }
-.cf-tpl-diary.cf-dark .cf-dy-foot-btn + .cf-dy-foot-btn::before { background: rgba(255, 255, 255, 0.1); }`,
+.cf-dy-foot-btn { display: flex; align-items: center; justify-content: center; gap: 6px; height: 46px; font-size: 13px; color: #8e8e93; position: relative; white-space: nowrap; }
+.cf-dy-foot-btn + .cf-dy-foot-btn { background: linear-gradient(rgba(0, 0, 0, 0.08), rgba(0, 0, 0, 0.08)) left center / 1px 20px no-repeat; }
+.cf-tpl-diary.cf-dark .cf-dy-foot-btn + .cf-dy-foot-btn { background: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)) left center / 1px 20px no-repeat; }`,
     render(d, f) {
       const dark = d.theme === 'dark' ? 'cf-dark' : '';
       const av = d.avatar || DEFAULT_AVATAR_SVG;
@@ -1055,22 +1057,117 @@ export function formatMyChats(raw, { sender = '我', date = '', keepInline = tru
     .join('');
 }
 
+const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+export function formatDatePattern(pattern = 'YYYY-MM-DD HH:mm', dateStr = '', timeStr = '') {
+  const now = new Date();
+  const dParts = String(dateStr || '').trim().split(/[\/\-.\s]+/).map(Number);
+  const tParts = String(timeStr || '').trim().split(/[:\s]+/).map(Number);
+  const Y = dParts[0] > 1000 ? dParts[0] : now.getFullYear();
+  const M = dParts[1] >= 1 && dParts[1] <= 12 ? dParts[1] : (now.getMonth() + 1);
+  const D = dParts[2] >= 1 && dParts[2] <= 31 ? dParts[2] : now.getDate();
+  const H = !Number.isNaN(tParts[0]) ? tParts[0] : now.getHours();
+  const m = !Number.isNaN(tParts[1]) ? tParts[1] : now.getMinutes();
+  const s = !Number.isNaN(tParts[2]) ? tParts[2] : now.getSeconds();
+  const pad = (n) => String(n).padStart(2, '0');
+
+  return String(pattern)
+    .replace(/YYYY/g, String(Y))
+    .replace(/YY/g, String(Y).slice(-2))
+    .replace(/MMM/g, MONTHS_EN[M - 1] || String(M))
+    .replace(/MM/g, pad(M))
+    .replace(/M/g, String(M))
+    .replace(/DD/g, pad(D))
+    .replace(/D/g, String(D))
+    .replace(/HH/g, pad(H))
+    .replace(/H/g, String(H))
+    .replace(/mm/g, pad(m))
+    .replace(/ss/g, pad(s));
+}
+
 export function renderCustomTemplate(tpl, d, f = {}) {
+  const ef = { ...getTemplateDefaults(tpl), ...(f || {}) };
+  const rules = (tpl.rules && typeof tpl.rules === 'object') ? tpl.rules : {};
+  let quoteRaw = String(d.quote || '');
+  let thoughtRaw = String(d.thought || '');
+
+  // 1. JSON 声明式规则：正文/字段正则替换 rules.replace
+  if (Array.isArray(rules.replace)) {
+    for (const r of rules.replace) {
+      if (!r || !r.pattern) continue;
+      try {
+        const re = new RegExp(r.pattern, r.flags ?? 'g');
+        const rep = String(r.replacement ?? '');
+        if (!r.target || r.target === 'quote') quoteRaw = quoteRaw.replace(re, rep);
+        else if (r.target === 'thought') thoughtRaw = thoughtRaw.replace(re, rep);
+        else if (r.target in ef && typeof ef[r.target] === 'string') ef[r.target] = ef[r.target].replace(re, rep);
+      } catch {}
+    }
+  }
+
+  // 2. JSON 声明式规则：字段空值联动默认 rules.defaults（如 {"topTitle": "{author} · 日记"}）
+  if (rules.defaults && typeof rules.defaults === 'object') {
+    for (const [k, expr] of Object.entries(rules.defaults)) {
+      const cur = ef[k];
+      if (cur === undefined || cur === null || String(cur).trim() === '') {
+        ef[k] = String(expr).replace(/\{(\w+)\}/g, (_, refKey) => String(ef[refKey] ?? d[refKey] ?? ''));
+      }
+    }
+  }
+
+  // 3. JSON 声明式规则：自动前后缀 rules.prefixes / rules.suffixes（如 {"handle": "@"}）
+  if (rules.prefixes && typeof rules.prefixes === 'object') {
+    for (const [k, pre] of Object.entries(rules.prefixes)) {
+      const v = String(ef[k] ?? '').trim();
+      if (v && pre && !v.startsWith(pre)) ef[k] = pre + v;
+    }
+  }
+  if (rules.suffixes && typeof rules.suffixes === 'object') {
+    for (const [k, suf] of Object.entries(rules.suffixes)) {
+      const v = String(ef[k] ?? '').trim();
+      if (v && suf && !v.endsWith(suf)) ef[k] = v + suf;
+    }
+  }
+
+  const dateDashStr = formatDatePattern('YYYY-MM-DD', d.date, d.time);
+  const dateDotStr = formatDatePattern('YYYY.MM.DD', d.date, d.time);
+  const dateCNStr = formatDatePattern('YYYY年M月D日', d.date, d.time);
+  const datetimeDashStr = formatDatePattern('YYYY-MM-DD HH:mm', d.date, d.time);
+  const customFormattedDate = rules.dateFormat
+    ? formatDatePattern(rules.dateFormat, d.date, d.time)
+    : datetimeDashStr;
+
+  const leftBubbles = splitMessageBubbles(quoteRaw, { keepInline: d.keepInline })
+    .map((m, i, a) => `<div class="cf-bubble cf-bubble-other ${i === a.length - 1 ? 'cf-tail' : ''}">${m}</div>`).join('');
+  const rightBubbles = splitMessageBubbles(thoughtRaw, { keepInline: d.keepInline })
+    .map((m, i, a) => `<div class="cf-bubble cf-bubble-self ${i === a.length - 1 ? 'cf-tail' : ''}">${m}</div>`).join('');
+
   const vars = {
-    quote: formatParagraphs(d.quote, { keepInline: d.keepInline }),
-    quoteDialogue: formatDialogueParagraphs(d.quote, { keepInline: d.keepInline }),
-    quotePlain: escapeHtml(d.quote || ''),
-    thought: d.thought ? formatParagraphs(d.thought, { keepInline: d.keepInline }) : '',
-    thoughtPlain: escapeHtml(d.thought || ''),
-    dialogueChats: formatDialogueChats(d.quote, { sender: f.sender || f.author || 'C2371', date: d.date, keepInline: d.keepInline }),
-    myChats: formatMyChats(d.thought, { sender: f.selfName || f.user || '我', date: d.date, keepInline: d.keepInline }),
-    author: escapeHtml(f.author || ''),
-    handle: escapeHtml(f.handle || ''),
-    user: escapeHtml(f.user || ''),
-    title: escapeHtml(f.title || ''),
-    date: escapeHtml(d.date || ''),
-    dateDash: escapeHtml(String(d.date || '').split('/').map((p, i) => i > 0 ? p.padStart(2, '0') : p).join('-')),
+    quote: formatParagraphs(quoteRaw, { keepInline: d.keepInline }),
+    quoteDialogue: formatDialogueParagraphs(quoteRaw, { keepInline: d.keepInline }),
+    quotePlain: escapeHtml(quoteRaw),
+    quoteBubbles: leftBubbles,
+    thought: thoughtRaw ? formatParagraphs(thoughtRaw, { keepInline: d.keepInline }) : '',
+    thoughtPlain: escapeHtml(thoughtRaw),
+    thoughtBubbles: rightBubbles,
+    dialogueChats: formatDialogueChats(quoteRaw, { sender: ef.sender || ef.author || 'C2371', date: d.date, keepInline: d.keepInline }),
+    myChats: formatMyChats(thoughtRaw, { sender: ef.selfName || ef.user || '我', date: d.date, keepInline: d.keepInline }),
+    wordCount: String(quoteRaw.replace(/\s+/g, '').length),
+    author: escapeHtml(ef.author || ''),
+    handle: escapeHtml(ef.handle || ''),
+    user: escapeHtml(ef.user || ''),
+    title: escapeHtml(ef.title || ''),
+    date: escapeHtml(rules.overrideDate && rules.dateFormat ? customFormattedDate : (d.date || '')),
+    rawDate: escapeHtml(d.date || ''),
+    dateDash: escapeHtml(dateDashStr),
+    dateDot: escapeHtml(dateDotStr),
+    dateCN: escapeHtml(dateCNStr),
+    datetime: escapeHtml(datetimeDashStr),
+    formattedDate: escapeHtml(customFormattedDate),
     time: escapeHtml(d.time || ''),
+    year: escapeHtml(formatDatePattern('YYYY', d.date, d.time)),
+    month: escapeHtml(formatDatePattern('MM', d.date, d.time)),
+    day: escapeHtml(formatDatePattern('DD', d.date, d.time)),
     avatar: d.avatar || DEFAULT_AVATAR_SVG,
     userAvatar: d.userAvatar || d.avatar || DEFAULT_AVATAR_SVG,
     cover: d.cover || d.avatar || DEFAULT_COVER_SVG,
@@ -1079,22 +1176,85 @@ export function renderCustomTemplate(tpl, d, f = {}) {
   };
 
   // 支持模板 JSON 自带 fields 的 {{f.key}} 与 {{key}} 占位符
-  if (f && typeof f === 'object') {
-    Object.entries(f).forEach(([k, v]) => {
-      vars[`f_${k}`] = escapeHtml(v ?? '');
-      if (!(k in vars)) vars[k] = escapeHtml(v ?? '');
-    });
+  Object.entries(ef).forEach(([k, v]) => {
+    const escaped = typeof v === 'boolean' ? v : escapeHtml(v ?? '');
+    vars[`f_${k}`] = escaped;
+    if (!(k in vars) || (k in ef && String(ef[k] ?? '') !== '')) {
+      vars[k] = escaped;
+    }
+  });
+
+  // 4. JSON 声明式派生变量 rules.computed（如 {"headerText": "{author} · 日记"}）
+  if (rules.computed && typeof rules.computed === 'object') {
+    for (const [k, expr] of Object.entries(rules.computed)) {
+      const rendered = String(expr).replace(/\{(\w+)\}/g, (_, refKey) => String(ef[refKey] ?? vars[refKey] ?? ''));
+      vars[k] = escapeHtml(rendered);
+    }
+  }
+
+  // 5. JSON 脚本引擎 tpl.script（允许模板自带 JS 规则逻辑，无需修改插件源码）
+  if (typeof tpl.script === 'string' && tpl.script.trim()) {
+    try {
+      const helpers = {
+        escapeHtml,
+        formatDate: (fmt) => formatDatePattern(fmt, d.date, d.time),
+        formatParagraphs: (txt) => formatParagraphs(txt, { keepInline: d.keepInline }),
+        formatDialogueParagraphs: (txt) => formatDialogueParagraphs(txt, { keepInline: d.keepInline }),
+        splitBubbles: (txt) => splitMessageBubbles(txt, { keepInline: d.keepInline }),
+      };
+      const fn = new Function('vars', 'fields', 'raw', 'helpers', tpl.script);
+      fn(vars, ef, { ...d, quote: quoteRaw, thought: thoughtRaw }, helpers);
+    } catch (err) {
+      console.warn('[Cardify] 自定义模板 script 执行警告:', err);
+    }
   }
 
   let html = String(tpl.html || `<div class="cf-card cf-custom {{themeClass}}"><div class="cf-custom-body">{{quote}}</div></div>`);
-  // 支持简单条件块 {{#thought}}...{{/thought}}
-  html = html.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, k, inner) => {
-    const val = (k === 'thought') ? d.thought : (k === 'watermark' ? d.watermark : (f[k] ?? vars[k]));
-    return val ? inner : '';
-  });
-  html = html.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k) => {
+
+  // 支持正向条件块 {{#key}}...{{/key}} 与反向条件块 {{^key}}...{{/key}}
+  const isTruthyKey = (k) => {
+    if (k === 'thought') return !!thoughtRaw.trim();
+    if (k === 'watermark') return !!(d.watermark && String(d.watermark).trim());
+    const v = k in ef ? ef[k] : vars[k];
+    return !(v === false || v === undefined || v === null || String(v).trim() === '');
+  };
+  html = html.replace(/\{\{#(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, k, inner) => (isTruthyKey(k) ? inner : ''));
+  html = html.replace(/\{\{\^(\w+)\}\}([\s\S]*?)\{\{\/\1\}\}/g, (_, k, inner) => (!isTruthyKey(k) ? inner : ''));
+
+  // 支持管道过滤器语法：{{ key | default:'{author} · 日记' | prefix:'@' | date:'YYYY-MM-DD HH:mm' }}
+  const applyFilters = (rawVal, filterChain) => {
+    let val = String(rawVal ?? '');
+    for (const seg of filterChain) {
+      const m = seg.trim().match(/^(\w+)(?::(['"]?)(.*)\2)?$/);
+      if (!m) continue;
+      const [, name, , argRaw = ''] = m;
+      const arg = argRaw.replace(/\{(\w+)\}/g, (_, rk) => String(ef[rk] ?? vars[rk] ?? ''));
+      if (name === 'default') {
+        if (!val.trim()) val = escapeHtml(arg);
+      } else if (name === 'prefix') {
+        if (val.trim() && !val.startsWith(arg)) val = escapeHtml(arg) + val;
+      } else if (name === 'suffix') {
+        if (val.trim() && !val.endsWith(arg)) val = val + escapeHtml(arg);
+      } else if (name === 'date') {
+        val = escapeHtml(formatDatePattern(arg || 'YYYY-MM-DD HH:mm', d.date, d.time));
+      } else if (name === 'upper') {
+        val = val.toUpperCase();
+      } else if (name === 'lower') {
+        val = val.toLowerCase();
+      } else if (name === 'length') {
+        val = String(val.length);
+      }
+    }
+    return val;
+  };
+
+  html = html.replace(/\{\{\s*([\w.]+)((?:\s*\|\s*[^}]+)*)\s*\}\}/g, (_, k, pipes) => {
     const cleanKey = k.startsWith('f.') ? 'f_' + k.slice(2) : k;
-    return cleanKey in vars ? vars[cleanKey] : '';
+    const baseVal = cleanKey in vars ? vars[cleanKey] : '';
+    if (!pipes || !pipes.trim()) return baseVal;
+    const chain = pipes.split('|').map(s => s.trim()).filter(Boolean);
+    return applyFilters(baseVal, chain);
   });
+
   return { html, css: String(tpl.css || '') };
 }

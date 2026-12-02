@@ -6,7 +6,7 @@
    - 支持「跟随酒馆字体」
    ========================================================================== */
 
-import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.6.2';
+import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.0';
 
 const STORAGE_KEY = 'cardify:settings:v2';
 
@@ -39,6 +39,8 @@ let settings = loadSettings();
 let state = {
   quote: '',
   thought: '',
+  customDate: '',
+  customTime: '',
   avatar: '',
   userAvatar: '',
   avatarSource: 'char',
@@ -47,6 +49,7 @@ let state = {
 };
 
 let _msPromise = null;
+let _fitRafId = 0;
 let _imageCache = new Map();
 let _fontUrlCache = new Map();
 let _modalEl = null;
@@ -573,8 +576,8 @@ function renderPreview() {
   const data = {
     quote: state.quote,
     thought: state.thought,
-    date: dt.date,
-    time: dt.time,
+    date: (state.customDate || '').trim() || dt.date,
+    time: (state.customTime || '').trim() || dt.time,
     avatar: activeAvatar,
     userAvatar: state.userAvatar || activeAvatar,
     cover: state.customCoverData || activeAvatar,
@@ -608,7 +611,8 @@ function renderPreview() {
     card.style.setProperty('--cf-ls', `${settings.letterSpacing}em`);
     card.style.setProperty('--cf-font', resolveActiveFontFamily());
   }
-  requestAnimationFrame(fitPreviewScale);
+  cancelAnimationFrame(_fitRafId);
+  _fitRafId = requestAnimationFrame(fitPreviewScale);
 }
 
 function fitPreviewScale() {
@@ -632,41 +636,44 @@ function fitPreviewScale() {
 }
 
 /* ==========================================================================
-   视网膜级高清导出（精准内联 WebFont + domToCanvas，既保字体又零栈溢出！）
+   视网膜级高清导出（离屏 1:1 零缩放沙盒 + 精准内联 WebFont，彻底根除缩放裁切与偏移！）
    ========================================================================== */
 async function captureCardDataUrl() {
   renderPreview();
+  cancelAnimationFrame(_fitRafId);
   const stage = _modalEl?.querySelector('#cf-stage');
-  const card = stage?.querySelector('.cf-card') || stage?.firstElementChild;
-  if (!card) throw new Error('未找到卡片节点');
+  const liveCard = stage?.querySelector('.cf-card') || stage?.firstElementChild;
+  if (!liveCard) throw new Error('未找到卡片节点');
 
   const ms = await ensureModernScreenshot();
   try { await document.fonts?.ready; } catch {}
 
-  const fontCssText = await collectUsedFontCss(card);
+  const fontCssText = await collectUsedFontCss(liveCard);
 
-  const prevTransform = stage.style.transform;
-  stage.style.transform = 'none';
-  await new Promise(r => requestAnimationFrame(r));
+  // 构建 1:1 离屏无缩放纯净沙盒，不受手机窄屏缩放、flex 居中或 transition 动画干扰
+  const sandbox = document.createElement('div');
+  sandbox.style.cssText = `position:fixed;left:0;top:0;width:${settings.width}px;z-index:-2147483640;opacity:0;pointer-events:none;transform:none;margin:0;padding:0;`;
+  const clonedCard = liveCard.cloneNode(true);
+  clonedCard.style.setProperty('--cf-width', `${settings.width}px`);
+  clonedCard.style.setProperty('--cf-size', `${settings.fontSize}px`);
+  clonedCard.style.setProperty('--cf-lh', String(settings.lineHeight));
+  clonedCard.style.setProperty('--cf-ls', `${settings.letterSpacing}em`);
+  clonedCard.style.setProperty('--cf-font', resolveActiveFontFamily());
+  sandbox.appendChild(clonedCard);
+  document.body.appendChild(sandbox);
+
+  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   try {
     const scale = Math.max(2, Math.min(4, Number(settings.exportScale) || 3));
-    const w = Math.ceil(card.offsetWidth);
-    const h = Math.ceil(card.offsetHeight);
-    const canvas = await ms.domToCanvas(card, {
+    const rect = clonedCard.getBoundingClientRect();
+    const w = Math.ceil(rect.width || clonedCard.offsetWidth || settings.width);
+    const h = Math.ceil(rect.height || clonedCard.offsetHeight);
+    const canvas = await ms.domToCanvas(clonedCard, {
       scale,
       width: w,
       height: h,
       font: fontCssText ? { cssText: fontCssText } : false,
-      onCloneNode: (cloned) => {
-        if (!cloned?.querySelectorAll) return;
-        // 解除气泡/徽章/胶囊等被 modern-screenshot 冻结的精确小数宽高，防止导出偏移或折行截断
-        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right, .cf-im-name-pill, .cf-im-pill, .cf-dy-head-title, .cf-dy-author, .cf-ic-top-title, .cf-ic-name, .cf-ic-handle, .cf-ic-foot-item, .cf-xp-sub, .cin-badge, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live').forEach(el => {
-          el.style.width = 'auto';
-          el.style.height = 'auto';
-          el.style.lineHeight = '1.15';
-        });
-      },
       style: {
         transform: 'none',
         margin: '0',
@@ -677,7 +684,8 @@ async function captureCardDataUrl() {
     });
     return canvas.toDataURL('image/png');
   } finally {
-    stage.style.transform = prevTransform;
+    sandbox.remove();
+    fitPreviewScale();
   }
 }
 
@@ -793,6 +801,16 @@ function buildModal() {
                   </div>
                   <textarea class="cf-textarea cf-small" id="cf-in-thought" placeholder="可选想法、回复或点右上角自动翻译…"></textarea>
                 </div>
+                <div class="cf-field-row" style="margin-bottom:0;">
+                  <div>
+                    <div class="cf-label"><span>自定义日期（可选）</span></div>
+                    <input class="cf-input" id="cf-in-date" type="text" placeholder="留空默认当前日期">
+                  </div>
+                  <div>
+                    <div class="cf-label"><span>自定义时间（可选）</span></div>
+                    <input class="cf-input" id="cf-in-time" type="text" placeholder="留空默认当前时间">
+                  </div>
+                </div>
               </div>
               <div id="cf-tpl-specific-fields"></div>
               <input type="file" id="cf-upload-avatar" accept="image/*" style="display:none;">
@@ -805,10 +823,12 @@ function buildModal() {
               <div class="cf-tpl-grid" id="cf-builtin-grid"></div>
               <div id="cf-hidden-area"></div>
               <div class="cf-divider"></div>
-              <div class="cf-label"><span>我的自定义模板（JSON 一键导入）</span></div>
+              <div class="cf-label"><span>我的自定义模板（支持含 rules / script 规则的 JSON）</span></div>
               <div class="cf-tpl-grid" id="cf-custom-grid"></div>
               <div class="cf-btn-row">
-                <button class="cf-btn" id="cf-imp-tpl" type="button">导入 JSON</button>
+                <button class="cf-btn" id="cf-imp-tpl" type="button">导入 JSON 文件</button>
+                <button class="cf-btn" id="cf-paste-tpl" type="button">粘贴 JSON</button>
+                <button class="cf-btn" id="cf-exp-tpl" type="button">导出当前 JSON</button>
                 <button class="cf-btn" id="cf-new-tpl" type="button">+ 新建模板</button>
               </div>
               <input type="file" id="cf-imp-file" accept=".json,application/json" style="display:none;">
@@ -1019,6 +1039,8 @@ function syncControlsFromState() {
   const $ = (s) => _modalEl.querySelector(s);
   $('#cf-in-quote').value = state.quote;
   $('#cf-in-thought').value = state.thought;
+  $('#cf-in-date').value = state.customDate || '';
+  $('#cf-in-time').value = state.customTime || '';
 
   $('#cf-in-font').value = settings.font;
   $('#cf-val-width').textContent = `${settings.width}px`;
@@ -1072,6 +1094,14 @@ function bindModalEvents(wrap) {
   });
   $('#cf-in-thought').addEventListener('input', (e) => {
     state.thought = e.target.value;
+    renderPreview();
+  });
+  $('#cf-in-date').addEventListener('input', (e) => {
+    state.customDate = e.target.value;
+    renderPreview();
+  });
+  $('#cf-in-time').addEventListener('input', (e) => {
+    state.customTime = e.target.value;
     renderPreview();
   });
 
@@ -1202,47 +1232,101 @@ function bindModalEvents(wrap) {
     }
   });
 
+  const importTemplateJsonText = (text) => {
+    const cleaned = String(text || '').trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    const json = JSON.parse(cleaned);
+    const list = Array.isArray(json) ? json : [json];
+    let added = 0;
+    for (const item of list) {
+      if (item && (typeof item.html === 'string' || typeof item.css === 'string')) {
+        settings.customTemplates.push({
+          id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
+          name: String(item.name || '未命名模板'),
+          desc: String(item.desc || '导入的自定义模板'),
+          baseBuiltin: String(item.baseBuiltin || ''),
+          usesAvatar: !!item.usesAvatar,
+          usesCover: !!item.usesCover,
+          thoughtHint: String(item.thoughtHint || ''),
+          fields: Array.isArray(item.fields) ? item.fields : [],
+          rules: (item.rules && typeof item.rules === 'object') ? item.rules : {},
+          script: typeof item.script === 'string' ? item.script : '',
+          html: String(item.html || `<div class="cf-card cf-custom {{themeClass}}"><div class="cf-custom-body">{{quote}}</div></div>`),
+          css: String(item.css || ''),
+        });
+        added++;
+      }
+    }
+    if (added) {
+      settings.template = settings.customTemplates[settings.customTemplates.length - 1].id;
+      saveSettings();
+      renderTemplateGrids();
+      renderTemplateFieldsUI();
+      renderPreview();
+      showToast(`成功导入 ${added} 个自定义模板`);
+    } else {
+      showToast('未识别到有效的模板 JSON');
+    }
+  };
+
   $('#cf-imp-tpl').addEventListener('click', () => $('#cf-imp-file').click());
   $('#cf-imp-file').addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
-      const text = await file.text();
-      const json = JSON.parse(text);
-      const list = Array.isArray(json) ? json : [json];
-      let added = 0;
-      for (const item of list) {
-        if (item && (typeof item.html === 'string' || typeof item.css === 'string')) {
-          settings.customTemplates.push({
-            id: 'custom-' + Date.now() + '-' + Math.random().toString(36).slice(2, 6),
-            name: String(item.name || '未命名模板'),
-            desc: String(item.desc || '导入的自定义模板'),
-            baseBuiltin: String(item.baseBuiltin || ''),
-            usesAvatar: !!item.usesAvatar,
-            usesCover: !!item.usesCover,
-            thoughtHint: String(item.thoughtHint || ''),
-            fields: Array.isArray(item.fields) ? item.fields : [],
-            html: String(item.html || `<div class="cf-card cf-custom {{themeClass}}"><div class="cf-custom-body">{{quote}}</div></div>`),
-            css: String(item.css || ''),
-          });
-          added++;
-        }
-      }
-      if (added) {
-        settings.template = settings.customTemplates[settings.customTemplates.length - 1].id;
-        saveSettings();
-        renderTemplateGrids();
-        renderTemplateFieldsUI();
-        renderPreview();
-        showToast(`成功导入 ${added} 个自定义模板`);
-      } else {
-        showToast('未识别到有效的模板 JSON');
-      }
+      importTemplateJsonText(await file.text());
     } catch {
       showToast('JSON 解析失败，请检查文件格式');
     } finally {
       e.target.value = '';
     }
+  });
+
+  $('#cf-paste-tpl').addEventListener('click', async () => {
+    let raw = '';
+    try {
+      raw = await navigator.clipboard.readText();
+    } catch {}
+    if (!raw || !raw.trim().startsWith('{') && !raw.trim().startsWith('[')) {
+      raw = window.prompt('请粘贴 AI 生成的模板 JSON 代码：', '') || '';
+    }
+    if (!raw.trim()) return;
+    try {
+      importTemplateJsonText(raw);
+    } catch {
+      const manual = window.prompt('剪贴板不是合法 JSON，请在此粘贴模板 JSON 代码：', '');
+      if (!manual?.trim()) return;
+      try {
+        importTemplateJsonText(manual);
+      } catch {
+        showToast('JSON 解析失败，请检查格式');
+      }
+    }
+  });
+
+  $('#cf-exp-tpl').addEventListener('click', () => {
+    const { kind, tpl } = getActiveTemplate();
+    const exportObj = {
+      name: tpl.name,
+      desc: tpl.desc || '',
+      usesAvatar: !!tpl.usesAvatar,
+      usesCover: !!tpl.usesCover,
+      thoughtHint: tpl.thoughtHint || '',
+      fields: Array.isArray(tpl.fields) ? tpl.fields : [],
+      rules: tpl.rules || {},
+      script: tpl.script || '',
+      html: tpl.html || `<div class="cf-card cf-custom {{themeClass}}"><div class="cf-custom-body">{{quote}}</div></div>`,
+      css: getEffectiveCssFor(kind, tpl),
+    };
+    const blob = new Blob([JSON.stringify(exportObj, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `Cardify_tpl_${tpl.id}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`已导出「${tpl.name}」JSON`);
   });
 
   $('#cf-new-tpl').addEventListener('click', () => {
@@ -1594,9 +1678,9 @@ function init() {
   window.Cardify = {
     open: openStudio,
     close: closeStudio,
-    version: '1.6.2',
+    version: '1.7.0',
   };
-  console.log('[Cardify] 已加载 v1.6.2');
+  console.log('[Cardify] 已加载 v1.7.0');
 }
 
 if (document.readyState === 'loading') {
