@@ -772,20 +772,3 @@
   margin-top: 14px;
   white-space: nowrap;
 }
-
-/* 强制所有卡片内图标+文字行在 SVG foreignObject 导出时 100% 垂直居中对齐 */
-.cf-ic-time, .cf-ic-foot-item, .cf-dy-time, .cf-dy-foot-btn,
-.cf-xp-grok, .cf-xp-rate, .cf-xp-name-row, .cf-im-pill, .cf-im-name-pill,
-.cf-nt-menu-item, .cf-rd-live {
-  line-height: 1 !important;
-  align-items: center !important;
-}
-.cf-ic-time > span, .cf-ic-foot-item > span, .cf-dy-time > span, .cf-dy-foot-btn > span,
-.cf-xp-grok > span, .cf-xp-rate > span, .cf-xp-name-row > span,
-.cf-im-pill > span, .cf-im-name-pill > span, .cf-nt-menu-item > span {
-  display: inline-flex !important;
-  align-items: center !important;
-  line-height: 1 !important;
-  transform: translateY(0.5px);
-}
-

@@ -6,7 +6,7 @@
    - 支持「跟随酒馆字体」
    ========================================================================== */
 
-import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.0';
+import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.1';
 
 const STORAGE_KEY = 'cardify:settings:v2';
 
@@ -642,42 +642,34 @@ async function captureCardDataUrl() {
   renderPreview();
   cancelAnimationFrame(_fitRafId);
   const stage = _modalEl?.querySelector('#cf-stage');
-  const liveCard = stage?.querySelector('.cf-card') || stage?.firstElementChild;
-  if (!liveCard) throw new Error('未找到卡片节点');
+  const card = stage?.querySelector('.cf-card') || stage?.firstElementChild;
+  if (!card) throw new Error('未找到卡片节点');
 
   const ms = await ensureModernScreenshot();
   try { await document.fonts?.ready; } catch {}
 
-  const fontCssText = await collectUsedFontCss(liveCard);
+  const fontCssText = await collectUsedFontCss(card);
 
-  // 构建 1:1 离屏无缩放纯净沙盒，不受手机窄屏缩放、flex 居中或 transition 动画干扰
-  const sandbox = document.createElement('div');
-  sandbox.style.cssText = `position:fixed;left:0;top:0;width:${settings.width}px;z-index:-2147483640;opacity:0;pointer-events:none;transform:none;margin:0;padding:0;`;
-  const clonedCard = liveCard.cloneNode(true);
-  clonedCard.style.setProperty('--cf-width', `${settings.width}px`);
-  clonedCard.style.setProperty('--cf-size', `${settings.fontSize}px`);
-  clonedCard.style.setProperty('--cf-lh', String(settings.lineHeight));
-  clonedCard.style.setProperty('--cf-ls', `${settings.letterSpacing}em`);
-  clonedCard.style.setProperty('--cf-font', resolveActiveFontFamily());
-  sandbox.appendChild(clonedCard);
-  document.body.appendChild(sandbox);
-
-  await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const prevTransform = stage.style.transform;
+  stage.style.transform = 'none';
+  await new Promise(r => requestAnimationFrame(r));
 
   try {
     const scale = Math.max(2, Math.min(4, Number(settings.exportScale) || 3));
-    const rect = clonedCard.getBoundingClientRect();
-    const w = Math.ceil(rect.width || clonedCard.offsetWidth || settings.width);
-    const h = Math.ceil(rect.height || clonedCard.offsetHeight);
-    const canvas = await ms.domToCanvas(clonedCard, {
+    const w = Math.ceil(card.offsetWidth);
+    const h = Math.ceil(card.offsetHeight);
+    const canvas = await ms.domToCanvas(card, {
       scale,
       width: w,
       height: h,
       font: fontCssText ? { cssText: fontCssText } : false,
       onCloneNode: (cloned) => {
         if (!cloned?.querySelectorAll) return;
-        cloned.querySelectorAll("span, .cf-xp-sub, .cf-im-pill, .cf-im-name-pill, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live").forEach(el => {
-          el.style.width = "auto";
+        // 解除气泡/徽章/胶囊等被 modern-screenshot 冻结的精确小数宽高，防止导出偏移或折行截断
+        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right, .cf-im-name-pill, .cf-im-pill, .cf-dy-head-title, .cf-dy-author, .cf-xp-sub, .cin-badge, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live').forEach(el => {
+          el.style.width = 'auto';
+          el.style.height = 'auto';
+          el.style.lineHeight = '1.15';
         });
       },
       style: {
@@ -690,7 +682,7 @@ async function captureCardDataUrl() {
     });
     return canvas.toDataURL('image/png');
   } finally {
-    sandbox.remove();
+    stage.style.transform = prevTransform;
     fitPreviewScale();
   }
 }
@@ -1684,9 +1676,9 @@ function init() {
   window.Cardify = {
     open: openStudio,
     close: closeStudio,
-    version: '1.7.0',
+    version: '1.7.1',
   };
-  console.log('[Cardify] 已加载 v1.7.0');
+  console.log('[Cardify] 已加载 v1.7.1');
 }
 
 if (document.readyState === 'loading') {
