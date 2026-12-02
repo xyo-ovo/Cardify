@@ -674,6 +674,12 @@ async function captureCardDataUrl() {
       width: w,
       height: h,
       font: fontCssText ? { cssText: fontCssText } : false,
+      onCloneNode: (cloned) => {
+        if (!cloned?.querySelectorAll) return;
+        cloned.querySelectorAll("span, .cf-xp-sub, .cf-im-pill, .cf-im-name-pill, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live").forEach(el => {
+          el.style.width = "auto";
+        });
+      },
       style: {
         transform: 'none',
         margin: '0',
