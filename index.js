@@ -6,7 +6,7 @@
    - 支持「跟随酒馆字体」
    ========================================================================== */
 
-import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.6.0';
+import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.6.2';
 
 const STORAGE_KEY = 'cardify:settings:v2';
 
@@ -661,7 +661,7 @@ async function captureCardDataUrl() {
       onCloneNode: (cloned) => {
         if (!cloned?.querySelectorAll) return;
         // 解除气泡/徽章/胶囊等被 modern-screenshot 冻结的精确小数宽高，防止导出偏移或折行截断
-        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right, .cf-im-name-pill, .cf-im-pill, .cf-dy-head-title, .cf-dy-author, .cf-xp-sub, .cin-badge, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live').forEach(el => {
+        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right, .cf-im-name-pill, .cf-im-pill, .cf-dy-head-title, .cf-dy-author, .cf-ic-top-title, .cf-ic-name, .cf-ic-handle, .cf-ic-foot-item, .cf-xp-sub, .cin-badge, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live').forEach(el => {
           el.style.width = 'auto';
           el.style.height = 'auto';
           el.style.lineHeight = '1.15';
@@ -1594,9 +1594,9 @@ function init() {
   window.Cardify = {
     open: openStudio,
     close: closeStudio,
-    version: '1.6.1',
+    version: '1.6.2',
   };
-  console.log('[Cardify] 已加载 v1.6.1');
+  console.log('[Cardify] 已加载 v1.6.2');
 }
 
 if (document.readyState === 'loading') {

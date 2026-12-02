@@ -319,6 +319,99 @@ export const BUILTIN_TEMPLATES = [
     },
   },
   {
+    id: 'icit',
+    name: '📝 icit · 吾志日记',
+    desc: '1:1 复刻 icit 日记详情页 + 小纸条底栏',
+    usesAvatar: true,
+    thoughtHint: '填写后显示为正文下方附带的「小纸条」批注',
+    fields: [
+      { key: 'author', label: '昵称', type: 'text', placeholder: 'Pual', default: 'Pual' },
+      { key: 'handle', label: '账号 @handle', type: 'text', placeholder: '@ce1leuuu7', default: '@ce1leuuu7' },
+      { key: 'topTitle', label: '顶栏标题（留空自动“昵称 · 日记”）', type: 'text', placeholder: '例如：Pual · 日记', default: '' },
+      { key: 'customTime', label: '自定义时间（留空自动当前时间）', type: 'text', placeholder: '2026-07-27 02:34', default: '' },
+      { key: 'showTopBar', label: '显示顶部「‹ 昵称 · 日记」导航栏', type: 'toggle', default: true },
+    ],
+    defaultCss: `.cf-tpl-icit { background: #efefef; color: #141414; padding: 0 0 8px; }
+.cf-tpl-icit.cf-dark { background: #111113; color: #ececef; }
+.cf-ic-topbar { position: relative; display: flex; align-items: center; justify-content: center; height: 50px; padding: 0 44px; background: #f6f6f6; border-bottom: 1px solid #e8e8e8; margin-bottom: 8px; }
+.cf-tpl-icit.cf-dark .cf-ic-topbar { background: #1a1a1d; border-bottom-color: #27272b; }
+.cf-ic-back { position: absolute; left: 14px; display: inline-flex; align-items: center; color: #7a7a7a; }
+.cf-tpl-icit.cf-dark .cf-ic-back { color: #9e9ea6; }
+.cf-ic-top-title { font-size: 16.5px; font-weight: 600; color: #111111; letter-spacing: 0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cf-tpl-icit.cf-dark .cf-ic-top-title { color: #f2f2f5; }
+.cf-ic-sheet { margin: 0 8px; background: #ffffff; border: 1px solid rgba(0, 0, 0, 0.035); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.02); }
+.cf-tpl-icit.cf-dark .cf-ic-sheet { background: #1c1c1f; border-color: rgba(255, 255, 255, 0.06); box-shadow: none; }
+.cf-ic-main { padding: 20px 20px 16px; }
+.cf-ic-user { display: flex; align-items: center; gap: 12px; margin-bottom: 15px; }
+.cf-ic-avatar { width: 46px; height: 46px; border-radius: 50%; object-fit: cover; background: #e5e5ea; flex-shrink: 0; }
+.cf-ic-uinfo { display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+.cf-ic-name { font-size: 16px; font-weight: 600; color: #111111; line-height: 1.25; white-space: nowrap; }
+.cf-tpl-icit.cf-dark .cf-ic-name { color: #f2f2f5; }
+.cf-ic-handle { font-size: 13.5px; font-weight: 400; color: #b5b5b5; line-height: 1.25; margin-top: 3px; white-space: nowrap; }
+.cf-tpl-icit.cf-dark .cf-ic-handle { color: #787880; }
+.cf-ic-body { font-size: var(--cf-size, 16.5px); line-height: var(--cf-lh, 1.72); letter-spacing: var(--cf-ls, 0.02em); color: #141414; font-weight: 400; }
+.cf-tpl-icit.cf-dark .cf-ic-body { color: #e5e5ea; }
+.cf-ic-body p { margin-bottom: 0.85em; }
+.cf-ic-body p:last-child { margin-bottom: 0; }
+.cf-ic-note { margin-top: 14px; padding: 10px 13px; border-radius: 8px; background: #f7f7f8; border-left: 2.5px solid #d4d4d8; font-size: calc(var(--cf-size, 16.5px) * 0.88); line-height: 1.6; color: #52525b; }
+.cf-tpl-icit.cf-dark .cf-ic-note { background: rgba(255, 255, 255, 0.05); border-left-color: #52525b; color: #b4b4bc; }
+.cf-ic-time { margin-top: 18px; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #bfbfbf; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cf-tpl-icit.cf-dark .cf-ic-time { color: #6e6e77; }
+.cf-ic-foot { display: grid; grid-template-columns: 1.05fr 1.15fr 1.3fr 0.65fr; align-items: center; height: 48px; border-top: 1px solid #f0f0f0; }
+.cf-tpl-icit.cf-dark .cf-ic-foot { border-top-color: rgba(255, 255, 255, 0.07); }
+.cf-ic-foot-item { position: relative; display: flex; align-items: center; justify-content: center; gap: 6px; height: 100%; font-size: 14px; color: #a6a6a6; white-space: nowrap; }
+.cf-tpl-icit.cf-dark .cf-ic-foot-item { color: #787880; }
+.cf-ic-foot-item + .cf-ic-foot-item::before { content: ""; position: absolute; left: 0; top: 14px; bottom: 14px; width: 1px; background: #ebebeb; }
+.cf-tpl-icit.cf-dark .cf-ic-foot-item + .cf-ic-foot-item::before { background: rgba(255, 255, 255, 0.08); }`,
+    render(d, f) {
+      const dark = d.theme === 'dark' ? 'cf-dark' : '';
+      const av = d.avatar || DEFAULT_AVATAR_SVG;
+      const author = (f.author || 'Pual').trim();
+      const handleRaw = (f.handle || '').trim();
+      const handle = handleRaw ? (handleRaw.startsWith('@') ? handleRaw : '@' + handleRaw) : '';
+      const topTitle = (f.topTitle || '').trim() || `${author} · 日记`;
+      const defaultDateDash = String(d.date || '').split('/').map((p, i) => i > 0 ? p.padStart(2, '0') : p).join('-');
+      const timeStr = (f.customTime || '').trim() || `${defaultDateDash} ${d.time}`;
+
+      const icBackSvg = `<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M15 19l-7-7 7-7"/></svg>`;
+      const icClockSvg = `<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v4.8l3.2 1.9"/></svg>`;
+      const icHeartSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>`;
+      const icNoteSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 4H7a2 2 0 0 0-2 2v14l6-3.6L17 20v-7"/><path d="M18 3v6"/><path d="M15 6h6"/></svg>`;
+      const icSaveImgSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-5"/><path d="M10 14c1.2-3.8 4.2-6 9-6h1"/><path d="M17 5l3 3-3 3"/></svg>`;
+      const icDotsSvg = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="18" cy="12" r="1.7"/></svg>`;
+
+      return `
+        <div class="cf-card cf-tpl-icit ${dark}">
+          ${f.showTopBar !== false ? `
+            <div class="cf-ic-topbar">
+              <span class="cf-ic-back">${icBackSvg}</span>
+              <span class="cf-ic-top-title">${escapeHtml(topTitle)}</span>
+            </div>` : '<div style="height:8px;"></div>'}
+          <div class="cf-ic-sheet">
+            <div class="cf-ic-main">
+              <div class="cf-ic-user">
+                <img class="cf-ic-avatar" src="${av}" alt="">
+                <div class="cf-ic-uinfo">
+                  <div class="cf-ic-name">${escapeHtml(author)}</div>
+                  ${handle ? `<div class="cf-ic-handle">${escapeHtml(handle)}</div>` : ''}
+                </div>
+              </div>
+              <div class="cf-ic-body">${formatParagraphs(d.quote, { keepInline: d.keepInline })}</div>
+              ${d.thought ? `<div class="cf-ic-note">${formatParagraphs(d.thought, { keepInline: d.keepInline })}</div>` : ''}
+              <div class="cf-ic-time">${icClockSvg}<span>${escapeHtml(timeStr)}</span></div>
+            </div>
+            <div class="cf-ic-foot">
+              <div class="cf-ic-foot-item">${icHeartSvg}<span>喜欢</span></div>
+              <div class="cf-ic-foot-item">${icNoteSvg}<span>小纸条</span></div>
+              <div class="cf-ic-foot-item">${icSaveImgSvg}<span>存为图片</span></div>
+              <div class="cf-ic-foot-item">${icDotsSvg}</div>
+            </div>
+          </div>
+          ${d.watermark ? `<div class="cf-wm">${escapeHtml(d.watermark)}</div>` : ''}
+        </div>`;
+    },
+  },
+  {
     id: 'diary',
     name: 'ins 心情日记',
     desc: '初冬日记卡片 + 头像 + 喜欢收藏底栏',
@@ -976,6 +1069,7 @@ export function renderCustomTemplate(tpl, d, f = {}) {
     user: escapeHtml(f.user || ''),
     title: escapeHtml(f.title || ''),
     date: escapeHtml(d.date || ''),
+    dateDash: escapeHtml(String(d.date || '').split('/').map((p, i) => i > 0 ? p.padStart(2, '0') : p).join('-')),
     time: escapeHtml(d.time || ''),
     avatar: d.avatar || DEFAULT_AVATAR_SVG,
     userAvatar: d.userAvatar || d.avatar || DEFAULT_AVATAR_SVG,
