@@ -6,7 +6,7 @@
    - 支持「跟随酒馆字体」
    ========================================================================== */
 
-import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.1';
+import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.2';
 
 const STORAGE_KEY = 'cardify:settings:v2';
 
@@ -130,9 +130,18 @@ function readSTAvatars() {
 
 function resolveActiveFontFamily() {
   if (settings.font === 'follow_theme') {
-    const mesEl = document.querySelector('.mes_text') || document.querySelector('#chat') || document.body;
-    const fam = window.getComputedStyle(mesEl)?.fontFamily;
-    return fam || FONT_MAP.system;
+    const candidates = [
+      document.querySelector('#chat .mes .mes_text p'),
+      document.querySelector('#chat .mes .mes_text'),
+      document.querySelector('#chat'),
+      document.body,
+      document.documentElement,
+    ].filter(Boolean);
+    for (const el of candidates) {
+      const fam = window.getComputedStyle(el)?.fontFamily;
+      if (fam && fam.trim()) return fam;
+    }
+    return FONT_MAP.system;
   }
   return FONT_MAP[settings.font] || FONT_MAP.system;
 }
@@ -217,13 +226,18 @@ async function collectUsedFontCss(card) {
         if (clean) used.add(clean);
       });
     };
-    addFamilies(window.getComputedStyle(card).fontFamily);
+    [
+      card,
+      document.querySelector('#chat .mes .mes_text p'),
+      document.querySelector('#chat .mes .mes_text'),
+      document.querySelector('#chat'),
+      document.body,
+      document.documentElement,
+    ].filter(Boolean).forEach(el => addFamilies(window.getComputedStyle(el).fontFamily));
     card.querySelectorAll('*').forEach(el => {
       addFamilies(window.getComputedStyle(el).fontFamily);
     });
-    if (!used.size) return '';
 
-    // 收集卡片中实际出现的字符 Unicode 码点，用于精准匹配中文分片字体（unicode-range）
     const codePoints = new Set();
     const rawText = card.innerText || card.textContent || '';
     for (const ch of rawText) {
@@ -231,17 +245,23 @@ async function collectUsedFontCss(card) {
       if (cp !== undefined) codePoints.add(cp);
     }
 
-    const candidates = [];
-    const considerBlock = (cssText, base) => {
-      const famMatch = cssText.match(/font-family\s*:\s*([^;]+)/i);
-      if (!famMatch) return;
-      const fam = famMatch[1].trim().replace(/^["']|["']$/g, '').toLowerCase();
-      if (!fam || !used.has(fam)) return;
-      const urMatch = cssText.match(/unicode-range\s*:\s*([^;]+)/i);
-      if (urMatch && !parseUnicodeRangeMatches(urMatch[1], codePoints)) return;
-      candidates.push({ cssText, base: base || document.baseURI });
+    const allBlocks = [];
+    const seenKey = new Set();
+    const addBlock = (cssText, base, famHint = '') => {
+      if (!cssText) return;
+      const famMatch = cssText.match(/font-family\s*:\s*([^;}]+)/i);
+      const fam = (famHint || (famMatch ? famMatch[1] : '')).trim().replace(/^["']|["']$/g, '').toLowerCase();
+      if (!fam) return;
+      const urMatch = cssText.match(/unicode-range\s*:\s*([^;}]+)/i);
+      const hasUr = !!(urMatch && urMatch[1]);
+      if (hasUr && !parseUnicodeRangeMatches(urMatch[1], codePoints)) return;
+      const key = fam + '|' + cssText.slice(0, 120);
+      if (seenKey.has(key)) return;
+      seenKey.add(key);
+      allBlocks.push({ cssText, base: base || document.baseURI, fam, isUsed: used.has(fam), hasUr });
     };
 
+    const externalQueue = [];
     const scanExternalCss = async (href, depth = 0) => {
       if (!href || depth > 2) return;
       const text = await fetchCssTextSafe(href);
@@ -252,19 +272,25 @@ async function collectUsedFontCss(card) {
           await scanExternalCss(abs, depth + 1);
         } catch {}
       }
-      extractFontFaceBlocks(text).forEach(b => considerBlock(b, href));
+      extractFontFaceBlocks(text).forEach(b => addBlock(b, href));
     };
 
     const scanRules = (rules, baseHref, depth = 0) => {
       if (!rules || depth > 3) return;
       for (const r of rules) {
         if (r.type === 5) {
-          considerBlock(r.cssText, baseHref);
-        } else if (r.type === 3 && r.styleSheet) {
-          try {
-            scanRules(r.styleSheet.cssRules, r.styleSheet.href || baseHref, depth + 1);
-          } catch {
-            if (r.styleSheet.href) externalQueue.push(r.styleSheet.href);
+          const fam = String(r.style?.getPropertyValue('font-family') || '');
+          addBlock(r.cssText, baseHref, fam);
+        } else if (r.type === 3) {
+          const impHref = r.href || r.styleSheet?.href;
+          if (r.styleSheet) {
+            try {
+              scanRules(r.styleSheet.cssRules, impHref || baseHref, depth + 1);
+            } catch {
+              if (impHref) externalQueue.push( new URL(impHref, baseHref || document.baseURI).href );
+            }
+          } else if (impHref) {
+            try { externalQueue.push(new URL(impHref, baseHref || document.baseURI).href); } catch {}
           }
         } else if (r.cssRules) {
           scanRules(r.cssRules, baseHref, depth + 1);
@@ -272,7 +298,6 @@ async function collectUsedFontCss(card) {
       }
     };
 
-    const externalQueue = [];
     for (const sheet of Array.from(document.styleSheets)) {
       try {
         scanRules(sheet.cssRules, sheet.href || document.baseURI, 0);
@@ -280,37 +305,47 @@ async function collectUsedFontCss(card) {
         if (sheet.href) externalQueue.push(sheet.href);
       }
     }
-    // 也扫描内联 <style> 里的 @import（常见于酒馆自定义 CSS 字体插件）
+
+    // 扫描所有内联 <style> 的原始文本（确保酒馆自定义 CSS 里的 @font-face 和 @import 100% 捕获）
     document.querySelectorAll('style').forEach(st => {
       const txt = st.textContent || '';
+      extractFontFaceBlocks(txt).forEach(b => addBlock(b, document.baseURI));
       for (const imp of txt.matchAll(/@import\s+(?:url\()?['"]?([^)'"\s]+)['"]?\)?[^;]*;/gi)) {
         try { externalQueue.push(new URL(imp[1], document.baseURI).href); } catch {}
       }
     });
 
     await Promise.all([...new Set(externalQueue)].map(u => scanExternalCss(u, 0)));
+
+    // 优先取 used 命中的字体；若用户自定义字体通过别名未直接命中，也将非分片自定义 @font-face 兜底纳入
+    let candidates = allBlocks.filter(b => b.isUsed);
+    if (!candidates.length) {
+      candidates = allBlocks.filter(b => !b.hasUr).slice(0, 8);
+    }
     if (!candidates.length) return '';
 
     const toDataUrlFont = async (absUrl) => {
       if (_fontUrlCache.has(absUrl)) return _fontUrlCache.get(absUrl);
-      try {
-        const resp = await fetch(absUrl);
-        if (!resp.ok) return '';
-        const blob = await resp.blob();
-        const dataUrl = await new Promise((resolve, reject) => {
-          const fr = new FileReader();
-          fr.onload = () => resolve(String(fr.result || ''));
-          fr.onerror = reject;
-          fr.readAsDataURL(blob);
-        });
-        _fontUrlCache.set(absUrl, dataUrl);
-        return dataUrl;
-      } catch {
-        return '';
+      for (const cred of ['same-origin', 'omit']) {
+        try {
+          const resp = await fetch(absUrl, { credentials: cred });
+          if (!resp.ok) continue;
+          const blob = await resp.blob();
+          const dataUrl = await new Promise((resolve, reject) => {
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result || ''));
+            fr.onerror = reject;
+            fr.readAsDataURL(blob);
+          });
+          if (dataUrl) {
+            _fontUrlCache.set(absUrl, dataUrl);
+            return dataUrl;
+          }
+        } catch {}
       }
+      return '';
     };
 
-    // 并发转换命中的字体分片（上限 48 片，足够覆盖单张长文卡片且零卡顿）
     const limited = candidates.slice(0, 48);
     const out = await Promise.all(limited.map(async (item) => {
       let text = item.cssText;
@@ -665,11 +700,10 @@ async function captureCardDataUrl() {
       font: fontCssText ? { cssText: fontCssText } : false,
       onCloneNode: (cloned) => {
         if (!cloned?.querySelectorAll) return;
-        // 解除气泡/徽章/胶囊等被 modern-screenshot 冻结的精确小数宽高，防止导出偏移或折行截断
-        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right, .cf-im-name-pill, .cf-im-pill, .cf-dy-head-title, .cf-dy-author, .cf-xp-sub, .cin-badge, .cf-tk-stamp, .cf-sc-seal, .cf-ar-badge, .cf-rd-live').forEach(el => {
+        // 仅解除多行气泡被冻结的小数宽高，绝不修改胶囊与徽章的 lineHeight 或高度
+        cloned.querySelectorAll('.cf-im-bubble-left, .cf-im-bubble-right').forEach(el => {
           el.style.width = 'auto';
           el.style.height = 'auto';
-          el.style.lineHeight = '1.15';
         });
       },
       style: {
@@ -1676,9 +1710,9 @@ function init() {
   window.Cardify = {
     open: openStudio,
     close: closeStudio,
-    version: '1.7.1',
+    version: '1.7.2',
   };
-  console.log('[Cardify] 已加载 v1.7.1');
+  console.log('[Cardify] 已加载 v1.7.2');
 }
 
 if (document.readyState === 'loading') {
