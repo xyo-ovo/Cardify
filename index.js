@@ -6,7 +6,7 @@
    - 支持「跟随酒馆字体」
    ========================================================================== */
 
-import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.2';
+import { BUILTIN_TEMPLATES, getTemplateDefaults, renderCustomTemplate, escapeHtml } from './templates.js?v=1.7.3';
 
 const STORAGE_KEY = 'cardify:settings:v2';
 
@@ -216,6 +216,80 @@ function extractFontFaceBlocks(cssText) {
   return blocks;
 }
 
+/**
+ * 兼容 Pie-FontManager (fm_zijing_v2)：
+ * 提取其通过 new FontFace() 挂载在 IndexedDB (fm_zijing_fonts) 或 URL 中的自定义字体为标准 Base64 @font-face
+ */
+async function collectPieFontManagerFaces() {
+  try {
+    const raw = localStorage.getItem('fm_zijing_v2');
+    if (!raw) return [];
+    const state = JSON.parse(raw);
+    const fonts = Array.isArray(state?.fonts) ? state.fonts : [];
+    if (!fonts.length) return [];
+
+    const openIdb = () => new Promise((res, rej) => {
+      const req = indexedDB.open('fm_zijing_fonts', 1);
+      req.onsuccess = () => res(req.result);
+      req.onerror = () => rej(req.error);
+    });
+    const readIdbFont = async (id) => {
+      const db = await openIdb();
+      return new Promise((res, rej) => {
+        const tx = db.transaction('f', 'readonly');
+        const rq = tx.objectStore('f').get(id);
+        tx.oncomplete = () => res(rq.result);
+        tx.onerror = tx.onabort = () => rej(tx.error);
+      });
+    };
+    const bufToDataUrl = async (val) => {
+      const blob = val instanceof Blob ? val : new Blob([val]);
+      return new Promise((res, rej) => {
+        const fr = new FileReader();
+        fr.onload = () => res(String(fr.result || ''));
+        fr.onerror = rej;
+        fr.readAsDataURL(blob);
+      });
+    };
+
+    const blocks = [];
+    for (const f of fonts) {
+      if (!f || !f.family) continue;
+      const cacheKey = 'pie:' + f.id + ':' + f.family;
+      if (_fontUrlCache.has(cacheKey)) {
+        blocks.push({ fam: String(f.family).toLowerCase(), cssText: _fontUrlCache.get(cacheKey) });
+        continue;
+      }
+      if (f.kind === 'file') {
+        try {
+          const data = await readIdbFont(f.id);
+          if (data) {
+            const durl = await bufToDataUrl(data);
+            if (durl) {
+              const rule = `@font-face { font-family: "${f.family}"; src: url("${durl}"); }`;
+              _fontUrlCache.set(cacheKey, rule);
+              blocks.push({ fam: String(f.family).toLowerCase(), cssText: rule });
+            }
+          }
+        } catch {}
+      } else if (f.kind === 'url' && f.url) {
+        try {
+          const r = await fetch(f.url);
+          if (r.ok) {
+            const durl = await bufToDataUrl(await r.blob());
+            const rule = `@font-face { font-family: "${f.family}"; src: url("${durl}"); }`;
+            _fontUrlCache.set(cacheKey, rule);
+            blocks.push({ fam: String(f.family).toLowerCase(), cssText: rule });
+          }
+        } catch {}
+      }
+    }
+    return blocks;
+  } catch {
+    return [];
+  }
+}
+
 async function collectUsedFontCss(card) {
   try {
     const used = new Set();
@@ -316,6 +390,10 @@ async function collectUsedFontCss(card) {
     });
 
     await Promise.all([...new Set(externalQueue)].map(u => scanExternalCss(u, 0)));
+    const pieBlocks = await collectPieFontManagerFaces();
+    for (const pb of pieBlocks) {
+      addBlock(pb.cssText, document.baseURI, pb.fam);
+    }
 
     // 优先取 used 命中的字体；若用户自定义字体通过别名未直接命中，也将非分片自定义 @font-face 兜底纳入
     let candidates = allBlocks.filter(b => b.isUsed);
@@ -805,7 +883,7 @@ function buildModal() {
 
       <div class="cf-workspace">
         <div class="cf-preview-pane">
-          <div class="cf-stage-scaler">
+          <div class="cf-stage-scaler" id="fm-wand">
             <div class="cf-stage" id="cf-stage"></div>
           </div>
         </div>
@@ -1710,9 +1788,9 @@ function init() {
   window.Cardify = {
     open: openStudio,
     close: closeStudio,
-    version: '1.7.2',
+    version: '1.7.3',
   };
-  console.log('[Cardify] 已加载 v1.7.2');
+  console.log('[Cardify] 已加载 v1.7.3');
 }
 
 if (document.readyState === 'loading') {
